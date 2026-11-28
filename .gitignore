@@ -1,0 +1,7 @@
+target/
+data/*.lock.db
+data/*.trace.db
+*.log
+.idea/
+*.iml
+.vscode/

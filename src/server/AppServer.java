@@ -138,10 +138,15 @@ public class AppServer {
         Tomcat.addServlet(ctx, "ApiServlet", new controller.ApiServlet());
         ctx.addServletMappingDecoded("/api/v1/evaluate", "ApiServlet");
         ctx.addServletMappingDecoded("/api/v1/metrics", "ApiServlet");
+        ctx.addServletMappingDecoded("/api/v1/simulate", "ApiServlet");
 
         // ExportServlet
         Tomcat.addServlet(ctx, "ExportServlet", new controller.ExportServlet());
         ctx.addServletMappingDecoded("/export/transactions", "ExportServlet");
         ctx.addServletMappingDecoded("/export/audit", "ExportServlet");
+
+        // SarReportServlet (FinCEN SAR Compliance Generator)
+        Tomcat.addServlet(ctx, "SarReportServlet", new controller.SarReportServlet());
+        ctx.addServletMappingDecoded("/export/sar", "SarReportServlet");
     }
 }

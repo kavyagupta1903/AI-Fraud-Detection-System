@@ -110,6 +110,17 @@ public class AdminDashboardServlet extends HttpServlet {
                 // Triggers cache and engine re-tuning
                 config.AppConfig.getInstance().refreshFromDatabase();
                 session.setAttribute("flashSuccess", "Algorithm parameters & baseline cache recalculated.");
+            } else if ("simulate_traffic".equals(action)) {
+                int count = 50;
+                String countStr = req.getParameter("count");
+                if (countStr != null && !countStr.isBlank()) {
+                    try { count = Integer.parseInt(countStr); } catch (NumberFormatException ignored) {}
+                }
+                service.TrafficSimulationService simService = new service.TrafficSimulationService();
+                service.TrafficSimulationService.SimulationSummary summary = simService.generateAndProcessTraffic(count);
+                session.setAttribute("flashSuccess", String.format(
+                        "⚡ Injected & Evaluated %d transactions across 5 attack vectors in %dms! (Approved: %d | Review: %d | Blocked: %d | Volume: $%,.2f)",
+                        summary.totalGenerated, summary.executionTimeMs, summary.approvedCount, summary.reviewCount, summary.blockedCount, summary.totalVolumeUSD));
             }
 
         } catch (ThresholdOutOfBoundsException tobe) {

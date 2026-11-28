@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
  * Enterprise REST API Controller providing programmatic fraud evaluation
  * (/api/v1/evaluate) and real-time operational metrics streaming (/api/v1/metrics).
  */
-@WebServlet(name = "ApiServlet", urlPatterns = {"/api/v1/evaluate", "/api/v1/metrics"})
+@WebServlet(name = "ApiServlet", urlPatterns = {"/api/v1/evaluate", "/api/v1/metrics", "/api/v1/simulate"})
 public class ApiServlet extends HttpServlet {
 
     private final AdminMonitoringService adminService = new AdminMonitoringService();
@@ -46,6 +46,8 @@ public class ApiServlet extends HttpServlet {
         } else if ("/api/v1/evaluate".equals(path)) {
             // Also allow GET for quick browser/curl evaluation
             handleEvaluation(req, resp);
+        } else if ("/api/v1/simulate".equals(path)) {
+            handleSimulation(req, resp);
         } else {
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
             resp.getWriter().write("{\"error\": \"Endpoint not found\"}");
@@ -61,9 +63,31 @@ public class ApiServlet extends HttpServlet {
 
         if ("/api/v1/evaluate".equals(path)) {
             handleEvaluation(req, resp);
+        } else if ("/api/v1/simulate".equals(path)) {
+            handleSimulation(req, resp);
         } else {
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
             resp.getWriter().write("{\"error\": \"Endpoint not found\"}");
+        }
+    }
+
+    private void handleSimulation(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        int count = 25;
+        String countStr = req.getParameter("count");
+        if (countStr != null && !countStr.isBlank()) {
+            try { count = Integer.parseInt(countStr); } catch (NumberFormatException ignored) {}
+        }
+        try {
+            service.TrafficSimulationService simService = new service.TrafficSimulationService();
+            service.TrafficSimulationService.SimulationSummary s = simService.generateAndProcessTraffic(count);
+            PrintWriter out = resp.getWriter();
+            out.printf(java.util.Locale.US,
+                    "{\"status\":\"SUCCESS\",\"totalGenerated\":%d,\"approved\":%d,\"review\":%d,\"blocked\":%d,\"volumeUSD\":%.2f,\"executionTimeMs\":%d}",
+                    s.totalGenerated, s.approvedCount, s.reviewCount, s.blockedCount, s.totalVolumeUSD, s.executionTimeMs);
+            out.flush();
+        } catch (Exception e) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            resp.getWriter().write("{\"error\":\"" + escapeJson(e.getMessage()) + "\"}");
         }
     }
 

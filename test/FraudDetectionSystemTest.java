@@ -296,4 +296,64 @@ public class FraudDetectionSystemTest {
         assertThrows(UnsupportedOperationException.class, () -> auditLogDAO.update(saved));
         assertThrows(UnsupportedOperationException.class, () -> auditLogDAO.delete(saved.getAuditId()));
     }
+
+    @Test
+    @Order(11)
+    @DisplayName("Verify ISO/IEC 7812 Luhn Checksum & BIN Intelligence Classification")
+    void testCardIntelligenceLuhnAndBINEvaluation() {
+        // Valid Luhn test card (standard test Visa: 4242424242424242)
+        boolean validLuhn = engine.CardIntelligenceService.isValidLuhn("4242424242424242");
+        assertTrue(validLuhn, "Standard test Visa number must pass Luhn MOD-10 checksum");
+
+        // Invalid checksum (corrupted last digit: 4242424242424243)
+        boolean invalidLuhn = engine.CardIntelligenceService.isValidLuhn("4242424242424243");
+        assertFalse(invalidLuhn, "Tampered card number must fail Luhn check");
+
+        // Analyze BIN tier
+        engine.CardIntelligenceService.CardAnalysisResult analysis =
+                engine.CardIntelligenceService.analyzeCard("4847381234567890");
+        assertEquals(engine.CardIntelligenceService.CardTier.PREPAID, analysis.getTier(),
+                "Prepaid BIN range should be identified as PREPAID tier with risk multiplier");
+        assertTrue(analysis.getTierRiskPenalty() > 0.30);
+    }
+
+    @Test
+    @Order(12)
+    @DisplayName("Verify AccountRelationshipGraph Mule Account Fan-In & Syndicate Detection")
+    void testAccountRelationshipGraphMuleDetection() {
+        engine.AccountRelationshipGraph graph = engine.AccountRelationshipGraph.getInstance();
+        graph.reset();
+
+        String targetMuleAccount = "MULE-OFFSHORE-999";
+
+        // Source 1 transfers $5,000
+        engine.AccountRelationshipGraph.GraphAnomalyResult r1 =
+                graph.recordAndEvaluate("ACCT-SENDER-1", targetMuleAccount, 5000.0);
+        assertFalse(r1.isMuleCandidate(), "Single sender should not trigger mule fan-in");
+
+        // Source 2 transfers $4,000
+        engine.AccountRelationshipGraph.GraphAnomalyResult r2 =
+                graph.recordAndEvaluate("ACCT-SENDER-2", targetMuleAccount, 4000.0);
+        assertFalse(r2.isMuleCandidate(), "Two senders under volume threshold should not trigger mule");
+
+        // Source 3 transfers $6,000 -> Fan-in reaches 3 distinct sources!
+        engine.AccountRelationshipGraph.GraphAnomalyResult r3 =
+                graph.recordAndEvaluate("ACCT-SENDER-3", targetMuleAccount, 6000.0);
+        assertTrue(r3.isMuleCandidate(), "3+ distinct accounts funding single beneficiary must trigger MULE_ACCOUNT_FAN_IN");
+        assertEquals(3, r3.getFanInDegree());
+        assertTrue(r3.getGraphRiskScore() >= 0.85);
+    }
+
+    @Test
+    @Order(13)
+    @DisplayName("Verify TrafficSimulationService Batch Multi-Vector Generation")
+    void testTrafficSimulationServiceBatchGeneration() throws Exception {
+        service.TrafficSimulationService simService = new service.TrafficSimulationService();
+        service.TrafficSimulationService.SimulationSummary summary = simService.generateAndProcessTraffic(15);
+
+        assertEquals(15, summary.totalGenerated, "Batch generator should generate requested 15 transactions");
+        assertTrue(summary.totalVolumeUSD > 10000.0, "Total generated volume should reflect diversified values");
+        assertTrue(summary.approvedCount > 0, "Clean domestic swipes should produce approved transactions");
+        assertTrue(summary.blockedCount > 0 || summary.reviewCount > 0, "Attack vectors should trigger review/block status");
+    }
 }

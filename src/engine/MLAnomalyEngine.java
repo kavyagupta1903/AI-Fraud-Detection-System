@@ -139,6 +139,21 @@ public class MLAnomalyEngine implements FraudDetectionEngine {
             compositeRisk = Math.max(compositeRisk, 0.95); // Impossible physical travel hard stop
         }
 
+        // Feature 6: Graph Relationship & Mule Account Intelligence
+        AccountRelationshipGraph graph = AccountRelationshipGraph.getInstance();
+        AccountRelationshipGraph.GraphAnomalyResult graphResult = null;
+        if (tx instanceof model.WireTransaction) {
+            model.WireTransaction wt = (model.WireTransaction) tx;
+            String src = "USER-" + tx.getUserId();
+            String dst = wt.getRecipientAccount();
+            if (dst != null && !dst.isBlank()) {
+                graphResult = graph.recordAndEvaluate(src, dst, rawAmount);
+                if (graphResult.isMuleCandidate() || graphResult.isCyclicTransfer()) {
+                    compositeRisk = Math.max(compositeRisk, graphResult.getGraphRiskScore());
+                }
+            }
+        }
+
         // 4. Feature Attribution & Explainability Breakdown
         Map<String, Double> breakdown = new HashMap<>();
         breakdown.put("Amount Anomaly Feature", Math.round(fAmount * 100.0) / 100.0);
@@ -159,6 +174,10 @@ public class MLAnomalyEngine implements FraudDetectionEngine {
         if (fLocation > 0.6 && !impossibleTravel) triggeredRules.add(String.format("ML_LOCATION_ANOMALY (Score: %.2f)", fLocation));
         if (fDevice > 0.6) triggeredRules.add(String.format("ML_UNRECOGNIZED_DEVICE (Score: %.2f)", fDevice));
         if (fRail > 0.4) triggeredRules.add(String.format("ML_PAYMENT_RAIL_RISK (Score: %.2f)", fRail));
+        if (graphResult != null && (graphResult.isMuleCandidate() || graphResult.isCyclicTransfer())) {
+            triggeredRules.add(graphResult.getDiagnosticNote());
+            breakdown.put("Graph Mule Topology Feature", graphResult.getGraphRiskScore());
+        }
 
         // 5. Decision Assignment
         Transaction.Status status;

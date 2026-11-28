@@ -447,9 +447,19 @@
                             <a href="${pageContext.request.contextPath}/admin/dashboard?status=APPROVED"
                                class="btn ${currentFilter == 'APPROVED' ? 'btn-success' : 'btn-outline-secondary'}">Approved</a>
                         </div>
-                        <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button class="btn btn-sm btn-outline-secondary" id="btnLiveStream" onclick="toggleLiveTelemetry()" title="Toggle 4-second auto-refresh">
+                                <i class="bi bi-broadcast text-success me-1"></i> Live Stream: <span id="lblStreamStatus">ON</span>
+                            </button>
+                            <form action="${pageContext.request.contextPath}/admin/actions" method="POST" class="d-inline">
+                                <input type="hidden" name="action" value="simulate_traffic">
+                                <input type="hidden" name="count" value="50">
+                                <button type="submit" class="btn btn-warning btn-sm fw-bold shadow-sm" title="Synthesizes 50 diverse transactions (legitimate, impossible travel, bots, mule accounts)">
+                                    <i class="bi bi-lightning-charge-fill me-1"></i> ⚡ Launch Attack Simulation (50 Tx)
+                                </button>
+                            </form>
                             <a href="${pageContext.request.contextPath}/export/transactions" class="btn btn-outline-info btn-sm">
-                                <i class="bi bi-download me-1"></i> Export Transactions (CSV)
+                                <i class="bi bi-download me-1"></i> Export (CSV)
                             </a>
                         </div>
                     </div>
@@ -535,6 +545,10 @@
                                                     <i class="bi bi-slash-circle"></i>
                                                 </button>
                                             </form>
+                                            <a href="${pageContext.request.contextPath}/export/sar?transactionId=${tx.transactionId}" target="_blank"
+                                               class="btn btn-outline-info btn-sm" title="Generate Official FinCEN SAR Report">
+                                                <i class="bi bi-file-earmark-text"></i> SAR
+                                            </a>
                                         </div>
                                     </td>
                                 </tr>
@@ -819,6 +833,48 @@
             alert('Simulation error: ' + e.message);
         }
     }
+
+    // 4. Live Telemetry Stream Polling (Auto-Refresh every 4s)
+    let streamInterval = null;
+    let isStreaming = true;
+
+    function updateTelemetryData() {
+        fetch('${pageContext.request.contextPath}/api/v1/metrics')
+            .then(r => r.json())
+            .then(data => {
+                if (!data) return;
+                if (document.getElementById('mTotalProcessed')) document.getElementById('mTotalProcessed').innerText = data.totalProcessed;
+                if (document.getElementById('mQueueDepth')) document.getElementById('mQueueDepth').innerText = data.queueDepth;
+                if (document.getElementById('mAccuracyRate')) document.getElementById('mAccuracyRate').innerText = data.accuracyRate;
+                if (document.getElementById('mFalsePositives')) document.getElementById('mFalsePositives').innerText = data.falsePositives;
+                if (document.getElementById('mTotalBlocked')) document.getElementById('mTotalBlocked').innerText = data.totalBlocked;
+                if (document.getElementById('mAvgRisk')) document.getElementById('mAvgRisk').innerText = data.averageRiskScore;
+                if (document.getElementById('lblApproved')) document.getElementById('lblApproved').innerText = data.totalApproved;
+                if (document.getElementById('lblReview')) document.getElementById('lblReview').innerText = data.totalFlagged;
+                if (document.getElementById('lblBlocked')) document.getElementById('lblBlocked').innerText = data.totalBlocked;
+
+                if (verdictChart && verdictChart.data && verdictChart.data.datasets[0]) {
+                    verdictChart.data.datasets[0].data = [data.totalApproved || 0, data.totalFlagged || 0, data.totalBlocked || 0];
+                    verdictChart.update();
+                }
+            }).catch(() => {});
+    }
+
+    function toggleLiveTelemetry() {
+        isStreaming = !isStreaming;
+        const btn = document.getElementById('btnLiveStream');
+        const lbl = document.getElementById('lblStreamStatus');
+        if (isStreaming) {
+            lbl.innerText = 'ON';
+            btn.classList.replace('btn-outline-danger', 'btn-outline-secondary');
+            streamInterval = setInterval(updateTelemetryData, 4000);
+        } else {
+            lbl.innerText = 'PAUSED';
+            btn.classList.replace('btn-outline-secondary', 'btn-outline-danger');
+            clearInterval(streamInterval);
+        }
+    }
+    streamInterval = setInterval(updateTelemetryData, 4000);
 </script>
 </body>
 </html>
