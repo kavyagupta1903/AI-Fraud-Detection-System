@@ -356,4 +356,233 @@ public class FraudDetectionSystemTest {
         assertTrue(summary.approvedCount > 0, "Clean domestic swipes should produce approved transactions");
         assertTrue(summary.blockedCount > 0 || summary.reviewCount > 0, "Attack vectors should trigger review/block status");
     }
+
+    @Test
+    @Order(14)
+    @DisplayName("Phase 1: Behavioral Profiling Deviation ($20-$200 baseline vs $9,000 unseen device) & Welford Update")
+    void testBehavioralProfilingAndPersistence() throws Exception {
+        model.UserBehaviorProfile profile = new model.UserBehaviorProfile(3L);
+        profile.setTxCount(10);
+        profile.setAvgAmount(110.0);
+        profile.setStdDevAmount(45.0);
+        profile.setM2Amount(18225.0);
+        profile.setMaxAmount(200.0);
+        profile.setCommonLocations("New York, US|Chicago, US");
+        profile.setCommonDevices("dev-fp-alice-mac");
+        profile.setPreferredTxType("CREDIT_CARD");
+        profile.setCommonHours("09,10,11,14,15");
+        profile.setLastLocation("New York, US");
+
+        model.CreditCardTransaction spikeTx = new model.CreditCardTransaction(
+                "TEST-BEHAV-01", 3L, new java.math.BigDecimal("9000.00"), "USD",
+                "Lagos, NG", "102.89.10.5", "dev-fp-unknown-999", "ELECTRONICS",
+                "4242", "VISA", true, "10001");
+
+        engine.BehavioralProfiler.BehavioralAssessment eval = engine.BehavioralProfiler.evaluate(spikeTx, profile);
+        assertTrue(eval.amountSpike, "Sudden $9,000 transaction vs $200 max baseline must trigger amountSpike");
+        assertTrue(eval.unfamiliarDevice, "Unseen device fingerprint must trigger unfamiliarDevice");
+        assertTrue(eval.unfamiliarLocation, "Unfamiliar jurisdiction must trigger unfamiliarLocation");
+        assertTrue(eval.behavioralRiskScore >= 0.70, "Combined behavioral anomaly score should exceed 0.70");
+        assertFalse(eval.factors.isEmpty(), "Behavioral assessment must emit human-readable risk factors");
+
+        dao.BehaviorProfileDAO profileDAO = new dao.BehaviorProfileDAO();
+        profileDAO.save(profile);
+        java.util.Optional<model.UserBehaviorProfile> loaded = profileDAO.findById(3L);
+        assertTrue(loaded.isPresent(), "Persisted behavioral profile should be readable by userId");
+
+        model.CreditCardTransaction benignTx = new model.CreditCardTransaction(
+                "TEST-BEHAV-OK", 3L, new java.math.BigDecimal("125.00"), "USD",
+                "Boston, US", "192.168.1.50", "dev-fp-alice-mac", "RETAIL",
+                "4242", "VISA", true, "02108");
+        benignTx.setStatus(model.Transaction.Status.APPROVED);
+        engine.BehavioralProfiler.updateProfile(loaded.get(), benignTx);
+        assertEquals(11, loaded.get().getTxCount(), "Welford updater should increment transaction count");
+        assertTrue(loaded.get().getCommonLocations().contains("Boston, US"));
+
+        // Blocked transaction must NOT expand trusted locations or baseline txCount
+        spikeTx.setStatus(model.Transaction.Status.BLOCKED);
+        engine.BehavioralProfiler.updateProfile(loaded.get(), spikeTx);
+        assertEquals(11, loaded.get().getTxCount(), "Blocked transactions must not pollute normal count");
+        assertFalse(loaded.get().getCommonLocations().contains("Lagos, NG"), "Blocked location must not become trusted");
+    }
+
+    @Test
+    @Order(15)
+    @DisplayName("Phase 1: Configurable Geolocation Risk Model (Domestic vs Benign Foreign vs Elevated Jurisdiction)")
+    void testConfigurableGeolocationRiskModel() {
+        String knownLocations = "New York, US|Chicago, US";
+        double homeRisk = engine.GeoLocationService.evaluateLocationRisk("New York, US", knownLocations);
+        double benignForeignRisk = engine.GeoLocationService.evaluateLocationRisk("Toronto, CA", knownLocations);
+        double highRiskCorridor = engine.GeoLocationService.evaluateLocationRisk("Lagos, NG", knownLocations);
+
+        assertTrue(homeRisk < 0.15, "Known home city must carry negligible risk");
+        assertTrue(benignForeignRisk < 0.50, "Low-risk foreign city should not be assumed fraudulent by default");
+        assertTrue(highRiskCorridor >= 0.75, "Elevated-risk corridor should return elevated geo risk");
+    }
+
+    @Test
+    @Order(16)
+    @DisplayName("Phase 1 & 4: Trusted Device Fingerprinting, Persistence & Revocation Lifecycle")
+    void testTrustedDeviceTrackingAndRevocation() throws Exception {
+        dao.TrustedDeviceDAO deviceDAO = new dao.TrustedDeviceDAO();
+        String fp = "dev-test-mac-" + System.currentTimeMillis();
+        model.TrustedDevice dev = new model.TrustedDevice(3L, fp, "Chrome 125 / macOS", "10.0.0.5", true);
+        deviceDAO.save(dev);
+
+        java.util.Optional<model.TrustedDevice> stored = deviceDAO.findByUserAndFingerprint(3L, fp);
+        assertTrue(stored.isPresent(), "Device should be persisted in trusted_devices");
+        assertTrue(stored.get().isTrusted(), "Saved trusted device should report isTrusted=true");
+
+        boolean revoked = deviceDAO.revokeDevice(stored.get().getDeviceId(), 3L);
+        assertTrue(revoked, "Owner revocation should succeed");
+
+        java.util.Optional<model.TrustedDevice> afterRevoke = deviceDAO.findByUserAndFingerprint(3L, fp);
+        assertTrue(afterRevoke.isPresent());
+        assertFalse(afterRevoke.get().isTrusted(), "Revoked device must become untrusted");
+        assertNotNull(afterRevoke.get().getRevokedAt(), "Revocation timestamp should be recorded");
+    }
+
+    @Test
+    @Order(17)
+    @DisplayName("Phase 1: 4-Tier Risk Classification Bands & Dynamic RuleManagementService Validation")
+    void testDynamicRulesAndHybridFourTierClassification() throws Exception {
+        assertEquals(model.Transaction.Status.APPROVED, engine.RuleBasedEngine.classifyScore(0.18, 0.30, 0.70, 0.90));
+        assertEquals(model.Transaction.Status.MONITOR, engine.RuleBasedEngine.classifyScore(0.45, 0.30, 0.70, 0.90));
+        assertEquals(model.Transaction.Status.REVIEW, engine.RuleBasedEngine.classifyScore(0.75, 0.30, 0.70, 0.90));
+        assertEquals(model.Transaction.Status.BLOCKED, engine.RuleBasedEngine.classifyScore(0.92, 0.30, 0.70, 0.90));
+
+        service.RuleManagementService ruleService = new service.RuleManagementService();
+        String code = "RULE_TEST_" + (System.currentTimeMillis() % 100000);
+        model.FraudRule created = ruleService.createRule(
+                code, "Test Corridor Rule", "Unit test dynamic rule", "AMOUNT",
+                9500.0, 0.35, 4, true, "admin");
+        assertNotNull(created.getRuleId());
+        assertTrue(created.isEnabled());
+
+        assertTrue(ruleService.toggleRule(created.getRuleId(), false, "admin"));
+        assertThrows(exception.ThresholdOutOfBoundsException.class, () ->
+                ruleService.createRule("BAD_RULE", "Bad Weight", "Invalid weight test", "AMOUNT", 100.0, 1.5, 1, true, "admin"),
+                "Risk weight > 1.0 must throw ThresholdOutOfBoundsException");
+    }
+
+    @Test
+    @Order(18)
+    @DisplayName("Phase 1: Multi-Window Velocity Spike & Rapid Escalation Heuristic Scoring")
+    void testMultiWindowVelocityAndEscalation() throws Exception {
+        engine.FraudDetectionEngine hybrid = engine.EngineFactory.getEngine("HYBRID");
+        model.CreditCardTransaction tx = new model.CreditCardTransaction(
+                "TEST-VEL-900", 2L, new java.math.BigDecimal("4800.00"), "USD",
+                "New York, US", "192.168.1.10", "dev-fp-john-laptop", "ELECTRONICS",
+                "4242", "VISA", true, "10001");
+
+        java.util.Map<String, Object> ctx = new java.util.HashMap<>();
+        ctx.put("simulationMode", Boolean.TRUE);
+        ctx.put("velocity1mCount", 4);
+        ctx.put("velocity5mCount", 6);
+        ctx.put("recentTransactionCount", 6);
+        ctx.put("recentFailedCount", 3);
+        ctx.put("recentAvgAmount", 120.0);
+
+        engine.FraudDetectionEngine.FraudEvaluationResult res = hybrid.evaluate(tx, ctx);
+        assertTrue(res.getRiskScore() >= 0.45, "Rapid velocity + escalation + failures must produce elevated score");
+        assertNotEquals(model.Transaction.Status.APPROVED, res.getStatus(), "Burst escalation must not silently approve");
+        assertFalse(res.getRiskFactors().isEmpty(), "Must include structured risk factors");
+    }
+
+    @Test
+    @Order(19)
+    @DisplayName("Phase 5: Salted PBKDF2 Hashing, Legacy SHA-256 Auto-Upgrade Check, CSRF & Account Lockout")
+    void testSecurityUtilPbkdf2UpgradeAndCsrfValidation() throws Exception {
+        String raw = "Enterprise$Secure2026";
+        String pbkdf2Hash = util.SecurityUtil.hashPassword(raw);
+        assertTrue(pbkdf2Hash.startsWith("PBKDF2$"), "New password hashes must use salted PBKDF2WithHmacSHA256");
+        assertTrue(util.SecurityUtil.verifyPassword(raw, pbkdf2Hash));
+        assertFalse(util.SecurityUtil.verifyPassword("WrongPassword", pbkdf2Hash));
+        assertFalse(util.SecurityUtil.needsPasswordUpgrade(pbkdf2Hash));
+
+        // Legacy SHA-256 hash verification + upgrade prompt flag
+        String legacyAdminSha256 = "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9";
+        assertTrue(util.SecurityUtil.verifyPassword("admin123", legacyAdminSha256));
+        assertTrue(util.SecurityUtil.needsPasswordUpgrade(legacyAdminSha256));
+
+        // Constant-time CSRF validation
+        String token = util.SecurityUtil.generateCsrfToken();
+        assertTrue(util.SecurityUtil.isValidCsrfToken(token, token));
+        assertFalse(util.SecurityUtil.isValidCsrfToken(token, token + "x"));
+
+        // Lockout helper check
+        model.User u = new model.User();
+        u.setAccountStatus("LOCKED");
+        u.setLockedUntil(new java.sql.Timestamp(System.currentTimeMillis() + 600_000L));
+        assertTrue(u.isCurrentlyLocked(), "Active future lockedUntil timestamp must enforce lockout");
+    }
+
+    @Test
+    @Order(20)
+    @DisplayName("Phase 3: Investigation Workspace Dossier, Notes, False-Positive Resolution & Audit Trail")
+    void testInvestigationWorkflowAndAuditImmutability() throws Exception {
+        service.TransactionService txService = new service.TransactionService();
+        model.CreditCardTransaction flaggedTx = new model.CreditCardTransaction(
+                "TX-INV-" + System.currentTimeMillis(), 2L, new java.math.BigDecimal("7500.00"), "USD",
+                "Lagos, NG", "102.89.55.1", "dev-fp-unknown-inv", "ELECTRONICS",
+                "4242", "VISA", false, "00000");
+        txService.processTransactionSync(flaggedTx);
+
+        service.InvestigationService invService = new service.InvestigationService();
+        java.util.Map<String, Object> dossier = invService.loadInvestigationDossier(flaggedTx.getTransactionId());
+        assertNotNull(dossier.get("transaction"), "Dossier should load transaction");
+        assertNotNull(dossier.get("subjectUser"), "Dossier should include user metadata");
+        assertNotNull(dossier.get("investigationCase"), "Dossier should ensure investigation case exists");
+
+        assertTrue(invService.performCaseAction(
+                flaggedTx.getTransactionId(), "false_positive", "Verified with cardholder by phone", "admin"));
+
+        java.util.Optional<model.Transaction> after = txService.getTransactionById(flaggedTx.getTransactionId());
+        assertTrue(after.isPresent());
+        assertEquals(model.Transaction.Status.APPROVED, after.get().getStatus());
+
+        java.util.Map<String, Object> refreshedDossier = invService.loadInvestigationDossier(flaggedTx.getTransactionId());
+        @SuppressWarnings("unchecked")
+        java.util.List<model.InvestigationNote> notes = (java.util.List<model.InvestigationNote>) refreshedDossier.get("caseNotes");
+        assertNotNull(notes);
+        assertFalse(notes.isEmpty(), "Analyst note should persist in investigation_notes");
+    }
+
+    @Test
+    @Order(21)
+    @DisplayName("Phase 6: Isolated Fraud Simulation Lab Runs Scenarios Without Mutating Production DB")
+    void testIsolatedSimulationLabZeroDbMutation() throws Exception {
+        dao.TransactionDAO txDao = new dao.TransactionDAO();
+        int beforeTxCount = txDao.findRecentTransactions(1000).size();
+        int beforeProcessed = thread.TransactionQueue.getInstance().getTotalProcessed();
+
+        service.SimulationLabService simLab = new service.SimulationLabService();
+        service.SimulationLabService.IsolatedSimulationResult normal = simLab.runIsolatedScenario("NORMAL", "HYBRID");
+        service.SimulationLabService.IsolatedSimulationResult impossible = simLab.runIsolatedScenario("IMPOSSIBLE_TRAVEL", "HYBRID");
+        service.SimulationLabService.IsolatedSimulationResult combined = simLab.runIsolatedScenario("COMBINED_HIGH_RISK", "HYBRID");
+
+        assertEquals(model.Transaction.Status.APPROVED, normal.evaluationResult.getStatus(), "Normal scenario should pass");
+        assertTrue(impossible.evaluationResult.getRiskScore() >= 0.70, "Impossible travel must trigger high risk");
+        assertEquals(model.Transaction.Status.BLOCKED, combined.evaluationResult.getStatus(), "Combined attack vector must be BLOCKED");
+
+        int afterTxCount = txDao.findRecentTransactions(1000).size();
+        int afterProcessed = thread.TransactionQueue.getInstance().getTotalProcessed();
+        assertEquals(beforeTxCount, afterTxCount, "Isolated simulation lab must NEVER insert synthetic rows into production DB");
+        assertEquals(beforeProcessed, afterProcessed, "Isolated simulation lab must NEVER increment production queue counters");
+    }
+
+    @Test
+    @Order(22)
+    @DisplayName("Phase 3 & 4: User Risk Profiles & Filtered Transaction Search")
+    void testUserRiskProfilesAndTransactionSearchFilters() throws Exception {
+        service.UserRiskService riskService = new service.UserRiskService();
+        java.util.List<java.util.Map<String, Object>> profiles = riskService.getAllUserRiskProfiles();
+        assertFalse(profiles.isEmpty(), "Should return risk profile rows for existing accounts");
+
+        service.TransactionService txService = new service.TransactionService();
+        java.util.List<model.Transaction> blockedWires = txService.searchTransactions(
+                2L, "TX-WT-9803", "BLOCKED", "WIRE_TRANSFER", null, null, null, null);
+        assertEquals(1, blockedWires.size(), "Filtered search should locate seeded TX-WT-9803");
+        assertEquals("Lagos, NG", blockedWires.get(0).getLocation());
+    }
 }

@@ -45,11 +45,17 @@ public class TransactionQueue {
     private final AtomicInteger totalEnqueued = new AtomicInteger(0);
     private final AtomicInteger totalProcessed = new AtomicInteger(0);
     private final AtomicInteger totalApproved = new AtomicInteger(0);
+    private final AtomicInteger totalMonitored = new AtomicInteger(0);
     private final AtomicInteger totalFlagged = new AtomicInteger(0);
     private final AtomicInteger totalBlocked = new AtomicInteger(0);
     private final AtomicInteger falsePositives = new AtomicInteger(0);
+    private final AtomicInteger inFlightEvaluations = new AtomicInteger(0);
+    private final AtomicInteger configuredWorkers = new AtomicInteger(0);
     private final DoubleAdder totalVolumeUSD = new DoubleAdder();
     private final DoubleAdder totalRiskAccumulator = new DoubleAdder();
+    private final DoubleAdder totalLatencyMs = new DoubleAdder();
+    private final long startupTimeMs = System.currentTimeMillis();
+    private final CopyOnWriteArrayList<Map<String, Object>> recentEvents = new CopyOnWriteArrayList<>();
 
     private final AtomicBoolean isRunning = new AtomicBoolean(false);
     private ThreadPoolExecutor threadPool;
@@ -75,6 +81,7 @@ public class TransactionQueue {
         if (isRunning.compareAndSet(false, true)) {
             int coreThreads = Math.max(2, numThreads);
             int maxThreads = coreThreads * 2;
+            configuredWorkers.set(coreThreads);
             LOGGER.info("Starting Transaction Consumer Worker Pool with " + coreThreads + " threads...");
 
             this.threadPool = new ThreadPoolExecutor(
@@ -145,17 +152,44 @@ public class TransactionQueue {
 
     // Metrics Tracking Helpers
 
+    public void incrementInFlight() { inFlightEvaluations.incrementAndGet(); }
+    public void decrementInFlight() { inFlightEvaluations.updateAndGet(v -> Math.max(0, v - 1)); }
+
     public void recordEvaluationResult(Transaction.Status status, double riskScore, BigDecimal amount) {
+        recordEvaluationResult(status, riskScore, amount, 1L, null);
+    }
+
+    public void recordEvaluationResult(Transaction.Status status, double riskScore, BigDecimal amount,
+                                       long latencyMs, Transaction tx) {
         totalProcessed.incrementAndGet();
         totalRiskAccumulator.add(riskScore);
+        totalLatencyMs.add(Math.max(0.1, (double) latencyMs));
         if (amount != null) {
             totalVolumeUSD.add(amount.doubleValue());
         }
 
         switch (status) {
             case APPROVED -> totalApproved.incrementAndGet();
+            case MONITOR -> totalMonitored.incrementAndGet();
             case REVIEW -> totalFlagged.incrementAndGet();
             case BLOCKED -> totalBlocked.incrementAndGet();
+        }
+
+        if (tx != null) {
+            Map<String, Object> ev = new java.util.HashMap<>();
+            ev.put("transactionId", tx.getTransactionId());
+            ev.put("userId", tx.getUserId());
+            ev.put("amount", tx.getAmount() != null ? tx.getAmount().doubleValue() : 0.0);
+            ev.put("location", tx.getLocation());
+            ev.put("riskScore", riskScore);
+            ev.put("status", status.name());
+            ev.put("engine", tx.getDecisionEngine());
+            ev.put("latencyMs", latencyMs);
+            ev.put("timestamp", System.currentTimeMillis());
+            recentEvents.add(0, ev);
+            while (recentEvents.size() > 25) {
+                recentEvents.remove(recentEvents.size() - 1);
+            }
         }
     }
 
@@ -201,12 +235,29 @@ public class TransactionQueue {
     public int getTotalEnqueued() { return totalEnqueued.get(); }
     public int getTotalProcessed() { return totalProcessed.get(); }
     public int getTotalApproved() { return totalApproved.get(); }
+    public int getTotalMonitored() { return totalMonitored.get(); }
     public int getTotalFlagged() { return totalFlagged.get(); }
     public int getTotalBlocked() { return totalBlocked.get(); }
     public int getFalsePositives() { return falsePositives.get(); }
+    public int getInFlightEvaluations() { return inFlightEvaluations.get(); }
+    public int getActiveWorkerCount() {
+        return threadPool != null ? Math.max(configuredWorkers.get(), threadPool.getPoolSize()) : configuredWorkers.get();
+    }
     public double getTotalVolumeUSD() { return totalVolumeUSD.sum(); }
     public int getQueueDepth() { return queue.size(); }
+    public int getQueueCapacity() { return QUEUE_CAPACITY; }
+    public double getQueueUtilizationPercent() {
+        return (queue.size() * 100.0) / QUEUE_CAPACITY;
+    }
     public int getPriorityAlertCount() { return alertPriorityQueue.size(); }
+    public long getUptimeSeconds() { return Math.max(1L, (System.currentTimeMillis() - startupTimeMs) / 1000L); }
+    public double getAverageLatencyMs() {
+        int processed = totalProcessed.get();
+        return processed > 0 ? Math.round((totalLatencyMs.sum() / processed) * 100.0) / 100.0 : 0.0;
+    }
+    public List<Map<String, Object>> getRecentLiveEvents() {
+        return Collections.unmodifiableList(new ArrayList<>(recentEvents));
+    }
 
     public double getAverageRiskScore() {
         int processed = totalProcessed.get();

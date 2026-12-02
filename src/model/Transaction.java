@@ -15,6 +15,7 @@ public abstract class Transaction implements Serializable {
 
     public enum Status {
         APPROVED,
+        MONITOR,
         REVIEW,
         BLOCKED
     }
@@ -38,6 +39,8 @@ public abstract class Transaction implements Serializable {
     private Status status;
     private String evaluationNotes;
     private String decisionEngine;
+    private String browserInfo;
+    private transient java.util.List<TransactionRiskFactor> riskFactors = new java.util.ArrayList<>();
 
     // Default constructor
     public Transaction() {
@@ -191,6 +194,22 @@ public abstract class Transaction implements Serializable {
 
     public void setDecisionEngine(String decisionEngine) {
         this.decisionEngine = decisionEngine;
+    }
+
+    public String getBrowserInfo() {
+        return browserInfo;
+    }
+
+    public void setBrowserInfo(String browserInfo) {
+        this.browserInfo = browserInfo;
+    }
+
+    public java.util.List<TransactionRiskFactor> getRiskFactors() {
+        return riskFactors;
+    }
+
+    public void setRiskFactors(java.util.List<TransactionRiskFactor> riskFactors) {
+        this.riskFactors = riskFactors != null ? riskFactors : new java.util.ArrayList<>();
     }
 
     @Override

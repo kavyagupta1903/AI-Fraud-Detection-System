@@ -1,0 +1,73 @@
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<aside class="fg-sidebar" id="fgSidebar" aria-label="Admin Navigation">
+    <div class="fg-sidebar-header">
+        <a class="fg-brand" href="${pageContext.request.contextPath}/admin/dashboard">
+            <span class="fg-brand-icon"><i class="bi bi-shield-check"></i></span>
+            <span class="fg-brand-text-wrap">
+                <span class="fg-brand-text text-white">FRAUDGUARD <span class="text-info">AI</span></span>
+                <span class="fg-brand-sub text-light">Security Command</span>
+            </span>
+        </a>
+        <button type="button" class="btn btn-sm text-light border-0 d-lg-none" id="fgSidebarCloseBtn" aria-label="Close navigation">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </div>
+
+    <nav class="fg-sidebar-nav">
+        <div class="fg-sidebar-label">Monitoring</div>
+        <a href="${pageContext.request.contextPath}/admin/dashboard"
+           class="fg-sidebar-link ${activeNav == 'overview' ? 'active' : ''}">
+            <i class="bi bi-grid-1x2-fill"></i>
+            <span class="fg-nav-text">Overview &amp; Live Monitor</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/admin/investigation"
+           class="fg-sidebar-link ${activeNav == 'investigation' ? 'active' : ''}">
+            <i class="bi bi-search-heart"></i>
+            <span class="fg-nav-text">Investigation Workspace</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/admin/analytics"
+           class="fg-sidebar-link ${activeNav == 'analytics' ? 'active' : ''}">
+            <i class="bi bi-globe-americas"></i>
+            <span class="fg-nav-text">Analytics &amp; Heatmap</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/alerts"
+           class="fg-sidebar-link ${activeNav == 'alerts' ? 'active' : ''}">
+            <i class="bi bi-bell-fill"></i>
+            <span class="fg-nav-text">Fraud Alerts</span>
+            <c:if test="${metrics.priorityAlertsCount > 0}">
+                <span class="badge bg-danger rounded-pill ms-auto fg-nav-badge">${metrics.priorityAlertsCount}</span>
+            </c:if>
+        </a>
+
+        <div class="fg-sidebar-label mt-2">Governance</div>
+        <a href="${pageContext.request.contextPath}/admin/rules"
+           class="fg-sidebar-link ${activeNav == 'rules' ? 'active' : ''}">
+            <i class="bi bi-diagram-3-fill"></i>
+            <span class="fg-nav-text">Rule Management</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/admin/users"
+           class="fg-sidebar-link ${activeNav == 'users' ? 'active' : ''}">
+            <i class="bi bi-people-fill"></i>
+            <span class="fg-nav-text">User Risk Profiles</span>
+        </a>
+        <a href="${pageContext.request.contextPath}/admin/simulation"
+           class="fg-sidebar-link ${activeNav == 'simulation' ? 'active' : ''}">
+            <i class="bi bi-lightning-charge-fill"></i>
+            <span class="fg-nav-text">Fraud Simulation Lab</span>
+        </a>
+
+        <div class="fg-sidebar-label mt-2">Portal</div>
+        <a href="${pageContext.request.contextPath}/user/dashboard" class="fg-sidebar-link">
+            <i class="bi bi-person-badge"></i>
+            <span class="fg-nav-text">Member View</span>
+        </a>
+    </nav>
+
+    <div class="fg-sidebar-footer">
+        <a href="${pageContext.request.contextPath}/logout" class="fg-sidebar-link text-danger">
+            <i class="bi bi-box-arrow-right"></i>
+            <span class="fg-nav-text">Logout</span>
+        </a>
+    </div>
+</aside>
+<div class="fg-sidebar-backdrop" id="fgSidebarBackdrop"></div>

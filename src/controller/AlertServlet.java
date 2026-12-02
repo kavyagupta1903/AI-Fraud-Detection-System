@@ -57,12 +57,20 @@ public class AlertServlet extends HttpServlet {
             resp.sendRedirect(req.getContextPath() + "/login");
             return;
         }
+        if (!util.SecurityUtil.validateRequestCsrf(req)) {
+            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid or missing CSRF security token.");
+            return;
+        }
 
         String alertIdStr = req.getParameter("alertId");
+        String actor = (String) session.getAttribute("username");
         if (alertIdStr != null) {
             try {
                 Long alertId = Long.parseLong(alertIdStr.trim());
-                adminService.markAlertAsRead(alertId);
+                if (adminService.markAlertAsRead(alertId)) {
+                    new dao.AuditLogDAO().save(new model.AuditLog(
+                            null, "ALERT_RESOLVED", actor, "ALERT-" + alertId, "Marked fraud alert as acknowledged/read"));
+                }
             } catch (Exception ignored) {
             }
         }

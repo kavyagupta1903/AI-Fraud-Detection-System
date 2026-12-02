@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
  * Enterprise REST API Controller providing programmatic fraud evaluation
  * (/api/v1/evaluate) and real-time operational metrics streaming (/api/v1/metrics).
  */
-@WebServlet(name = "ApiServlet", urlPatterns = {"/api/v1/evaluate", "/api/v1/metrics", "/api/v1/simulate"})
+@WebServlet(name = "ApiServlet", urlPatterns = {"/api/v1/evaluate", "/api/v1/metrics", "/api/v1/simulate", "/api/v1/stream"})
 public class ApiServlet extends HttpServlet {
 
     private final AdminMonitoringService adminService = new AdminMonitoringService();
@@ -37,6 +37,10 @@ public class ApiServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String path = req.getServletPath();
+        if ("/api/v1/stream".equals(path)) {
+            handleSseStream(resp);
+            return;
+        }
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
         resp.setHeader("Access-Control-Allow-Origin", "*");
@@ -51,6 +55,27 @@ public class ApiServlet extends HttpServlet {
         } else {
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
             resp.getWriter().write("{\"error\": \"Endpoint not found\"}");
+        }
+    }
+
+    private void handleSseStream(HttpServletResponse resp) throws IOException {
+        resp.setContentType("text/event-stream");
+        resp.setCharacterEncoding("UTF-8");
+        resp.setHeader("Cache-Control", "no-cache");
+        resp.setHeader("Connection", "keep-alive");
+
+        PrintWriter out = resp.getWriter();
+        for (int i = 0; i < 6; i++) {
+            out.write("event: telemetry\n");
+            out.write("data: " + buildMetricsJson() + "\n\n");
+            out.flush();
+            if (out.checkError()) break;
+            try {
+                Thread.sleep(2500L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
         }
     }
 
@@ -92,6 +117,12 @@ public class ApiServlet extends HttpServlet {
     }
 
     private void handleMetrics(HttpServletResponse resp) throws IOException {
+        PrintWriter out = resp.getWriter();
+        out.write(buildMetricsJson());
+        out.flush();
+    }
+
+    private String buildMetricsJson() {
         Map<String, Object> metrics = adminService.getSystemMetricsSnapshot();
         StringBuilder json = new StringBuilder("{");
         boolean first = true;
@@ -106,11 +137,25 @@ public class ApiServlet extends HttpServlet {
             }
             first = false;
         }
-        json.append("}");
-
-        PrintWriter out = resp.getWriter();
-        out.write(json.toString());
-        out.flush();
+        json.append(",\"recentEvents\":[");
+        java.util.List<Map<String, Object>> events = adminService.getRecentLiveEvents();
+        int lim = Math.min(10, events.size());
+        for (int i = 0; i < lim; i++) {
+            Map<String, Object> ev = events.get(i);
+            if (i > 0) json.append(",");
+            json.append(String.format(java.util.Locale.US,
+                    "{\"transactionId\":\"%s\",\"userId\":%s,\"amount\":%.2f,\"location\":\"%s\",\"riskScore\":%.2f,\"status\":\"%s\",\"engine\":\"%s\",\"latencyMs\":%s}",
+                    escapeJson(String.valueOf(ev.get("transactionId"))),
+                    ev.get("userId"),
+                    ((Number) ev.get("amount")).doubleValue(),
+                    escapeJson(String.valueOf(ev.get("location"))),
+                    ((Number) ev.get("riskScore")).doubleValue(),
+                    escapeJson(String.valueOf(ev.get("status"))),
+                    escapeJson(String.valueOf(ev.get("engine"))),
+                    ev.get("latencyMs")));
+        }
+        json.append("]}");
+        return json.toString();
     }
 
     private void handleEvaluation(HttpServletRequest req, HttpServletResponse resp) throws IOException {

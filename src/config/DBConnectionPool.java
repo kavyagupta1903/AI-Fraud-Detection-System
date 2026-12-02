@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.concurrent.BlockingQueue;
@@ -49,6 +50,8 @@ public class DBConnectionPool {
     private final BlockingQueue<Connection> pool;
     private final AtomicInteger activeConnections = new AtomicInteger(0);
     private final AtomicInteger totalCreated = new AtomicInteger(0);
+    private final AtomicInteger successfulConnections = new AtomicInteger(0);
+    private final AtomicInteger failedOperations = new AtomicInteger(0);
     private final AtomicBoolean isShutdown = new AtomicBoolean(false);
 
     private DBConnectionPool() {
@@ -134,6 +137,7 @@ public class DBConnectionPool {
                 try {
                     if (isConnectionHealthy(conn)) {
                         activeConnections.incrementAndGet();
+                        successfulConnections.incrementAndGet();
                         return conn;
                     } else {
                         // Connection was stale or closed; dispose and decrease count
@@ -152,8 +156,10 @@ public class DBConnectionPool {
                             Connection newConn = createNewConnection();
                             totalCreated.incrementAndGet();
                             activeConnections.incrementAndGet();
+                            successfulConnections.incrementAndGet();
                             return newConn;
                         } catch (SQLException e) {
+                            failedOperations.incrementAndGet();
                             LOGGER.log(Level.WARNING, "Failed creating on-demand connection: " + e.getMessage());
                         }
                     }
@@ -167,6 +173,7 @@ public class DBConnectionPool {
                 if (polled != null) {
                     if (isConnectionHealthy(polled)) {
                         activeConnections.incrementAndGet();
+                        successfulConnections.incrementAndGet();
                         return polled;
                     } else {
                         closeQuietly(polled);
@@ -179,6 +186,7 @@ public class DBConnectionPool {
             }
         }
 
+        failedOperations.incrementAndGet();
         throw new DatabaseException("Database connection acquire timeout (" + acquireTimeoutMs + "ms) exceeded. " +
                 "Active: " + activeConnections.get() + ", Total: " + totalCreated.get());
     }
@@ -282,12 +290,43 @@ public class DBConnectionPool {
                     }
                 }
             }
+            syncIdentitySequences(stmt);
             LOGGER.info("Database schema initialized and seed data verified successfully.");
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Failed executing schema initialization", e);
         } finally {
             if (stmt != null) try { stmt.close(); } catch (SQLException ignored) {}
             closeQuietly(conn);
+        }
+    }
+
+    /**
+     * Advances H2 identity sequences past any explicitly seeded primary keys.
+     */
+    private void syncIdentitySequences(Statement stmt) {
+        String[][] identityTables = {
+                {"users", "user_id"},
+                {"fraud_alerts", "alert_id"},
+                {"audit_logs", "audit_id"},
+                {"trusted_devices", "device_id"},
+                {"fraud_detection_rules", "rule_id"},
+                {"transaction_risk_factors", "factor_id"},
+                {"investigation_cases", "case_id"},
+                {"investigation_notes", "note_id"},
+                {"security_notifications", "notification_id"},
+                {"login_attempts", "attempt_id"}
+        };
+        for (String[] pair : identityTables) {
+            String table = pair[0];
+            String col = pair[1];
+            try (ResultSet rs = stmt.executeQuery("SELECT COALESCE(MAX(" + col + "), 0) + 1 FROM " + table)) {
+                if (rs.next()) {
+                    long nextVal = Math.max(1L, rs.getLong(1));
+                    stmt.execute("ALTER TABLE " + table + " ALTER COLUMN " + col + " RESTART WITH " + nextVal);
+                }
+            } catch (SQLException e) {
+                LOGGER.log(Level.FINE, "Skipped sequence sync for " + table + "." + col + ": " + e.getMessage());
+            }
         }
     }
 
@@ -345,5 +384,25 @@ public class DBConnectionPool {
 
     public int getTotalCreated() {
         return totalCreated.get();
+    }
+
+    public int getMaxConnections() {
+        return maxConnections;
+    }
+
+    public int getSuccessfulConnections() {
+        return successfulConnections.get();
+    }
+
+    public int getFailedOperations() {
+        return failedOperations.get();
+    }
+
+    public void recordFailedOperation() {
+        failedOperations.incrementAndGet();
+    }
+
+    public double getPoolUtilizationPercent() {
+        return maxConnections > 0 ? Math.min(100.0, (activeConnections.get() * 100.0) / maxConnections) : 0.0;
     }
 }

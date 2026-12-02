@@ -81,7 +81,7 @@ public class EngineFactory {
             // Ensemble blend: 40% rule-based weight, 60% ML anomaly weight
             double ensembleScore = (ruleRes.getRiskScore() * 0.40) + (mlRes.getRiskScore() * 0.60);
 
-            // Conservative policy: if either strictly blocked, result is blocked
+            // Conservative policy across configurable 4-tier classification bands
             model.Transaction.Status finalStatus;
             AppConfig config = AppConfig.getInstance();
             if (ruleRes.getStatus() == model.Transaction.Status.BLOCKED ||
@@ -92,6 +92,8 @@ public class EngineFactory {
                     ruleRes.getStatus() == model.Transaction.Status.REVIEW ||
                     mlRes.getStatus() == model.Transaction.Status.REVIEW) {
                 finalStatus = model.Transaction.Status.REVIEW;
+            } else if (ensembleScore >= config.getMonitorThreshold()) {
+                finalStatus = model.Transaction.Status.MONITOR;
             } else {
                 finalStatus = model.Transaction.Status.APPROVED;
             }
@@ -100,12 +102,23 @@ public class EngineFactory {
             combinedBreakdown.putAll(mlRes.getRiskBreakdown());
 
             java.util.List<String> combinedRules = new java.util.ArrayList<>(ruleRes.getTriggeredRules());
-            combinedRules.addAll(mlRes.getTriggeredRules());
+            for (String r : mlRes.getTriggeredRules()) {
+                if (!combinedRules.contains(r)) combinedRules.add(r);
+            }
 
-            String combinedExplanation = String.format("HYBRID ENSEMBLE (Score: %.2f | Status: %s) [Rule: %.2f, ML: %.2f]",
+            java.util.Map<String, model.TransactionRiskFactor> factorMap = new java.util.LinkedHashMap<>();
+            for (model.TransactionRiskFactor f : ruleRes.getRiskFactors()) {
+                factorMap.put(f.getFactorCode(), f);
+            }
+            for (model.TransactionRiskFactor f : mlRes.getRiskFactors()) {
+                factorMap.putIfAbsent(f.getFactorCode(), f);
+            }
+
+            String combinedExplanation = String.format("HYBRID ENSEMBLE (Score: %.2f | Status: %s) [Rule: %.2f, Anomaly: %.2f]",
                     ensembleScore, finalStatus, ruleRes.getRiskScore(), mlRes.getRiskScore());
 
-            return new FraudEvaluationResult(ensembleScore, finalStatus, combinedBreakdown, combinedRules, combinedExplanation);
+            return new FraudEvaluationResult(ensembleScore, finalStatus, combinedBreakdown, combinedRules,
+                    combinedExplanation, new java.util.ArrayList<>(factorMap.values()));
         }
     }
 }

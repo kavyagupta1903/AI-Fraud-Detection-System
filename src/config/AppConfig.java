@@ -44,16 +44,22 @@ public class AppConfig {
     }
 
     private void loadDefaultConfigurations() {
+        configCache.put("monitor_threshold", "0.30");
         configCache.put("flag_threshold", "0.70");
         configCache.put("block_threshold", "0.90");
         configCache.put("velocity_time_window_minutes", "10");
         configCache.put("velocity_max_count", "3");
+        configCache.put("velocity_1m_max", "2");
+        configCache.put("velocity_5m_max", "4");
+        configCache.put("velocity_1h_max", "10");
         configCache.put("high_amount_threshold", "5000.00");
-        configCache.put("active_engine", "ML_ANOMALY");
+        configCache.put("active_engine", "HYBRID");
         configCache.put("ml_weight_amount", "0.30");
         configCache.put("ml_weight_location", "0.25");
         configCache.put("ml_weight_device", "0.20");
         configCache.put("ml_weight_velocity", "0.25");
+        configCache.put("max_login_attempts", "5");
+        configCache.put("lockout_minutes", "15");
     }
 
     /**
@@ -98,7 +104,7 @@ public class AppConfig {
         }
 
         // Validate threshold boundaries
-        if ("flag_threshold".equals(key) || "block_threshold".equals(key) || key.startsWith("ml_weight_")) {
+        if ("monitor_threshold".equals(key) || "flag_threshold".equals(key) || "block_threshold".equals(key) || key.startsWith("ml_weight_")) {
             try {
                 double doubleVal = Double.parseDouble(value);
                 if (doubleVal < 0.0 || doubleVal > 1.0) {
@@ -112,14 +118,24 @@ public class AppConfig {
             }
         }
 
-        // Validate relationship between flag and block threshold
-        if ("flag_threshold".equals(key)) {
+        // Validate monotonic relationship between monitor, flag, and block thresholds
+        if ("monitor_threshold".equals(key)) {
+            double mon = Double.parseDouble(value);
+            double currentFlag = getFlagThreshold();
+            if (mon >= currentFlag) {
+                throw new ThresholdOutOfBoundsException(
+                        "Monitor threshold (" + mon + ") must be less than flag threshold (" + currentFlag + ")",
+                        mon, 0.0, currentFlag
+                );
+            }
+        } else if ("flag_threshold".equals(key)) {
             double flag = Double.parseDouble(value);
             double currentBlock = getBlockThreshold();
-            if (flag >= currentBlock) {
+            double currentMon = getMonitorThreshold();
+            if (flag >= currentBlock || flag <= currentMon) {
                 throw new ThresholdOutOfBoundsException(
-                        "Flag threshold (" + flag + ") cannot be greater than or equal to block threshold (" + currentBlock + ")",
-                        flag, 0.0, currentBlock
+                        "Flag threshold (" + flag + ") must satisfy monitor (" + currentMon + ") < flag < block (" + currentBlock + ")",
+                        flag, currentMon, currentBlock
                 );
             }
         } else if ("block_threshold".equals(key)) {
@@ -173,6 +189,10 @@ public class AppConfig {
 
     // Typed configuration accessors
 
+    public double getMonitorThreshold() {
+        return getDouble("monitor_threshold", 0.30);
+    }
+
     public double getFlagThreshold() {
         return getDouble("flag_threshold", 0.70);
     }
@@ -187,6 +207,26 @@ public class AppConfig {
 
     public int getVelocityMaxCount() {
         return getInt("velocity_max_count", 3);
+    }
+
+    public int getVelocity1mMax() {
+        return getInt("velocity_1m_max", 2);
+    }
+
+    public int getVelocity5mMax() {
+        return getInt("velocity_5m_max", 4);
+    }
+
+    public int getVelocity1hMax() {
+        return getInt("velocity_1h_max", 10);
+    }
+
+    public int getMaxLoginAttempts() {
+        return getInt("max_login_attempts", 5);
+    }
+
+    public int getLockoutMinutes() {
+        return getInt("lockout_minutes", 15);
     }
 
     public double getHighAmountThreshold() {

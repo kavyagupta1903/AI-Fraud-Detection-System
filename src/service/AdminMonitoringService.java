@@ -70,14 +70,51 @@ public class AdminMonitoringService {
             throw new ThresholdOutOfBoundsException("Flag threshold cannot equal or exceed block threshold", flagThreshold, 0.0, blockThreshold);
         }
 
-        appConfig.updateConfig("flag_threshold", String.format("%.2f", flagThreshold), updatedBy);
-        appConfig.updateConfig("block_threshold", String.format("%.2f", blockThreshold), updatedBy);
+        if (flagThreshold >= appConfig.getBlockThreshold()) {
+            appConfig.updateConfig("block_threshold", String.format("%.2f", blockThreshold), updatedBy);
+            appConfig.updateConfig("flag_threshold", String.format("%.2f", flagThreshold), updatedBy);
+        } else {
+            appConfig.updateConfig("flag_threshold", String.format("%.2f", flagThreshold), updatedBy);
+            appConfig.updateConfig("block_threshold", String.format("%.2f", blockThreshold), updatedBy);
+        }
         try {
             auditLogDAO.save(new model.AuditLog(null, "CONFIG_UPDATE", updatedBy, "THRESHOLDS",
                     String.format("Updated flagThreshold=%.2f, blockThreshold=%.2f", flagThreshold, blockThreshold)));
         } catch (Exception e) {
             LOGGER.warning("Failed to record audit log for threshold update: " + e.getMessage());
         }
+    }
+
+    public void updateAllThresholds(double monitorThreshold, double flagThreshold, double blockThreshold, String updatedBy)
+            throws ThresholdOutOfBoundsException, DatabaseException {
+        if (monitorThreshold < 0.0 || flagThreshold <= monitorThreshold || blockThreshold <= flagThreshold || blockThreshold > 1.0) {
+            throw new ThresholdOutOfBoundsException(
+                    "Thresholds must satisfy 0.0 <= monitor < flag < block <= 1.0", monitorThreshold, 0.0, 1.0);
+        }
+        if (blockThreshold > appConfig.getBlockThreshold()) {
+            appConfig.updateConfig("block_threshold", String.format("%.2f", blockThreshold), updatedBy);
+        }
+        appConfig.updateConfig("monitor_threshold", String.format("%.2f", monitorThreshold), updatedBy);
+        appConfig.updateConfig("flag_threshold", String.format("%.2f", flagThreshold), updatedBy);
+        appConfig.updateConfig("block_threshold", String.format("%.2f", blockThreshold), updatedBy);
+        try {
+            auditLogDAO.save(new model.AuditLog(null, "CONFIG_UPDATE", updatedBy, "THRESHOLDS",
+                    String.format("Updated monitor=%.2f, flag=%.2f, block=%.2f", monitorThreshold, flagThreshold, blockThreshold)));
+        } catch (Exception ignored) {}
+    }
+
+    public void updateVelocityThresholds(int vel1m, int vel5m, int vel1h, String updatedBy)
+            throws ThresholdOutOfBoundsException, DatabaseException {
+        if (vel1m < 1 || vel5m < vel1m || vel1h < vel5m) {
+            throw new ThresholdOutOfBoundsException("Velocity limits must satisfy 1 <= 1m <= 5m <= 1h", vel1m, 1.0, 1000.0);
+        }
+        appConfig.updateConfig("velocity_1m_max", String.valueOf(vel1m), updatedBy);
+        appConfig.updateConfig("velocity_5m_max", String.valueOf(vel5m), updatedBy);
+        appConfig.updateConfig("velocity_1h_max", String.valueOf(vel1h), updatedBy);
+        try {
+            auditLogDAO.save(new model.AuditLog(null, "CONFIG_UPDATE", updatedBy, "VELOCITY_LIMITS",
+                    String.format("Updated velocity thresholds: 1m=%d, 5m=%d, 1h=%d", vel1m, vel5m, vel1h)));
+        } catch (Exception ignored) {}
     }
 
     public void updateAlgorithmWeights(double weightAmount, double weightLocation,
@@ -220,6 +257,7 @@ public class AdminMonitoringService {
         Map<String, Object> metrics = new HashMap<>();
         metrics.put("totalProcessed", queue.getTotalProcessed());
         metrics.put("totalApproved", queue.getTotalApproved());
+        metrics.put("totalMonitored", queue.getTotalMonitored());
         metrics.put("totalFlagged", queue.getTotalFlagged());
         metrics.put("totalBlocked", queue.getTotalBlocked());
         metrics.put("falsePositives", queue.getFalsePositives());
@@ -227,16 +265,70 @@ public class AdminMonitoringService {
         metrics.put("averageRiskScore", String.format("%.2f", queue.getAverageRiskScore()));
         metrics.put("totalVolumeUSD", String.format("$%,.2f", queue.getTotalVolumeUSD()));
         metrics.put("queueDepth", queue.getQueueDepth());
+        metrics.put("queueCapacity", queue.getQueueCapacity());
+        metrics.put("queueUtilizationPct", String.format("%.1f", queue.getQueueUtilizationPercent()));
+        metrics.put("inFlightEvaluations", queue.getInFlightEvaluations());
+        metrics.put("activeWorkerCount", queue.getActiveWorkerCount());
+        metrics.put("averageLatencyMs", String.format("%.2f", queue.getAverageLatencyMs()));
+        metrics.put("uptimeSeconds", queue.getUptimeSeconds());
         metrics.put("priorityAlertsCount", queue.getPriorityAlertCount());
         metrics.put("activeDBConnections", pool.getActiveConnections());
         metrics.put("idleDBConnections", pool.getIdleConnections());
+        metrics.put("maxDBConnections", pool.getMaxConnections());
+        metrics.put("dbPoolUtilizationPct", String.format("%.1f", pool.getPoolUtilizationPercent()));
+        metrics.put("successfulDBConnections", pool.getSuccessfulConnections());
+        metrics.put("failedDBOperations", pool.getFailedOperations());
         metrics.put("activeEngine", appConfig.getActiveEngine());
+        metrics.put("monitorThreshold", appConfig.getMonitorThreshold());
         metrics.put("flagThreshold", appConfig.getFlagThreshold());
         metrics.put("blockThreshold", appConfig.getBlockThreshold());
+        metrics.put("velocity1mMax", appConfig.getVelocity1mMax());
+        metrics.put("velocity5mMax", appConfig.getVelocity5mMax());
+        metrics.put("velocity1hMax", appConfig.getVelocity1hMax());
         metrics.put("weightAmount", appConfig.getMLWeightAmount());
         metrics.put("weightLocation", appConfig.getMLWeightLocation());
         metrics.put("weightDevice", appConfig.getMLWeightDevice());
         metrics.put("weightVelocity", appConfig.getMLWeightVelocity());
         return metrics;
+    }
+
+    /**
+     * Real SQL-backed Intelligence Analytics & Geo Heatmap Dataset (no fabricated records).
+     */
+    public Map<String, Object> getAnalyticsSnapshot(java.sql.Timestamp startTs, java.sql.Timestamp endTs)
+            throws DatabaseException {
+        Map<String, Object> analytics = new HashMap<>();
+        List<Transaction> filteredTxs = transactionDAO.findByFilters(
+                null, null, null, null, null, null, startTs, endTs, 500);
+        analytics.put("transactions", filteredTxs);
+
+        int total = filteredTxs.size();
+        long fraudCount = filteredTxs.stream()
+                .filter(t -> t.getStatus() == Transaction.Status.BLOCKED || t.getStatus() == Transaction.Status.REVIEW)
+                .count();
+        double fraudRate = total > 0 ? (fraudCount * 100.0) / total : 0.0;
+        analytics.put("totalCount", total);
+        analytics.put("fraudCount", fraudCount);
+        analytics.put("fraudRatePct", String.format("%.2f%%", fraudRate));
+        analytics.put("falsePositives", queue.getFalsePositives());
+
+        List<Map<String, Object>> regions = transactionDAO.aggregateByRegion(startTs, endTs);
+        for (Map<String, Object> r : regions) {
+            String loc = (String) r.get("location");
+            engine.GeoLocationService.Coordinates coords = engine.GeoLocationService.resolveCoordinates(loc);
+            if (coords != null) {
+                r.put("lat", coords.latitude);
+                r.put("lon", coords.longitude);
+            }
+        }
+        analytics.put("regionStats", regions);
+        analytics.put("typeStats", transactionDAO.aggregateByType(startTs, endTs));
+        analytics.put("suspiciousDevices", transactionDAO.aggregateSuspiciousDevices(15));
+        analytics.put("topRules", new dao.FraudRuleDAO(pool).findAll());
+        return analytics;
+    }
+
+    public List<Map<String, Object>> getRecentLiveEvents() {
+        return queue.getRecentLiveEvents();
     }
 }

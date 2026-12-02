@@ -72,9 +72,15 @@ public class AppServer {
         Files.createDirectories(tempBase);
         tomcat.setBaseDir(tempBase.toString());
 
-        // Context creation
+        // Context creation & hardened session cookie configuration
         Context ctx = tomcat.addWebapp("", webappDir.getAbsolutePath());
         ctx.setParentClassLoader(AppServer.class.getClassLoader());
+        ctx.setSessionCookieName("FRAUDGUARD_SID");
+        ctx.setUseHttpOnly(true);
+        ctx.setSessionTimeout(30);
+        org.apache.tomcat.util.http.Rfc6265CookieProcessor cookieProcessor = new org.apache.tomcat.util.http.Rfc6265CookieProcessor();
+        cookieProcessor.setSameSiteCookies("Lax");
+        ctx.setCookieProcessor(cookieProcessor);
 
         // Explicitly register servlets to guarantee mapping across all environments
         registerServlets(ctx);
@@ -123,22 +129,44 @@ public class AppServer {
         Tomcat.addServlet(ctx, "TransactionServlet", new TransactionServlet());
         ctx.addServletMappingDecoded("/transactions", "TransactionServlet");
         ctx.addServletMappingDecoded("/transactions/new", "TransactionServlet");
+        ctx.addServletMappingDecoded("/transactions/export", "TransactionServlet");
         ctx.addServletMappingDecoded("/user/dashboard", "TransactionServlet");
+
+        // UserSecurityServlet
+        Tomcat.addServlet(ctx, "UserSecurityServlet", new controller.UserSecurityServlet());
+        ctx.addServletMappingDecoded("/user/security", "UserSecurityServlet");
 
         // AdminDashboardServlet
         Tomcat.addServlet(ctx, "AdminDashboardServlet", new AdminDashboardServlet());
         ctx.addServletMappingDecoded("/admin/dashboard", "AdminDashboardServlet");
         ctx.addServletMappingDecoded("/admin/actions", "AdminDashboardServlet");
 
+        // Phase 3-6 Enterprise Admin Controllers
+        Tomcat.addServlet(ctx, "InvestigationServlet", new controller.InvestigationServlet());
+        ctx.addServletMappingDecoded("/admin/investigation", "InvestigationServlet");
+
+        Tomcat.addServlet(ctx, "RuleManagementServlet", new controller.RuleManagementServlet());
+        ctx.addServletMappingDecoded("/admin/rules", "RuleManagementServlet");
+
+        Tomcat.addServlet(ctx, "UserRiskServlet", new controller.UserRiskServlet());
+        ctx.addServletMappingDecoded("/admin/users", "UserRiskServlet");
+
+        Tomcat.addServlet(ctx, "AnalyticsServlet", new controller.AnalyticsServlet());
+        ctx.addServletMappingDecoded("/admin/analytics", "AnalyticsServlet");
+
+        Tomcat.addServlet(ctx, "SimulationLabServlet", new controller.SimulationLabServlet());
+        ctx.addServletMappingDecoded("/admin/simulation", "SimulationLabServlet");
+
         // AlertServlet
         Tomcat.addServlet(ctx, "AlertServlet", new AlertServlet());
         ctx.addServletMappingDecoded("/alerts", "AlertServlet");
 
-        // ApiServlet
+        // ApiServlet (REST + Server-Sent Events)
         Tomcat.addServlet(ctx, "ApiServlet", new controller.ApiServlet());
         ctx.addServletMappingDecoded("/api/v1/evaluate", "ApiServlet");
         ctx.addServletMappingDecoded("/api/v1/metrics", "ApiServlet");
         ctx.addServletMappingDecoded("/api/v1/simulate", "ApiServlet");
+        ctx.addServletMappingDecoded("/api/v1/stream", "ApiServlet");
 
         // ExportServlet
         Tomcat.addServlet(ctx, "ExportServlet", new controller.ExportServlet());

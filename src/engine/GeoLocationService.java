@@ -54,6 +54,43 @@ public class GeoLocationService {
         CITY_COORDINATES.put("MOSCOW, RUSSIA", new Coordinates(55.7558, 37.6173));
         CITY_COORDINATES.put("MOSCOW, RU", new Coordinates(55.7558, 37.6173));
         CITY_COORDINATES.put("MOSCOW", new Coordinates(55.7558, 37.6173));
+        CITY_COORDINATES.put("MUMBAI, IN", new Coordinates(19.0760, 72.8777));
+        CITY_COORDINATES.put("MUMBAI", new Coordinates(19.0760, 72.8777));
+        CITY_COORDINATES.put("ZURICH, CH", new Coordinates(47.3769, 8.5417));
+        CITY_COORDINATES.put("ZURICH", new Coordinates(47.3769, 8.5417));
+        CITY_COORDINATES.put("HONG KONG", new Coordinates(22.3193, 114.1694));
+        CITY_COORDINATES.put("BERLIN, DE", new Coordinates(52.5200, 13.4050));
+    }
+
+    /**
+     * Configurable regional risk evaluation: distinguishes familiar locations (low risk),
+     * standard international corridors (moderate unfamiliar risk, not assumed fraudulent),
+     * and elevated-risk jurisdictions.
+     */
+    public static double evaluateLocationRisk(String location, String knownLocationsCsv) {
+        if (location == null || location.isBlank() || "UNKNOWN".equalsIgnoreCase(location.trim())) {
+            return 0.45;
+        }
+        String norm = location.trim().toUpperCase();
+        if (knownLocationsCsv != null && !knownLocationsCsv.isBlank()) {
+            for (String known : knownLocationsCsv.split("[|,]")) {
+                String k = known.trim().toUpperCase();
+                if (!k.isEmpty() && (norm.equals(k) || norm.contains(k) || k.contains(norm))) {
+                    return 0.05; // Verified familiar home/work location
+                }
+            }
+        }
+        if (norm.contains("LAGOS") || norm.contains(", NG") || norm.contains("KP") ||
+                norm.contains("IR") || norm.contains("SY") || norm.contains("MOSCOW") ||
+                norm.contains(", RU") || norm.contains(", KY") || norm.contains("SOMALIA")) {
+            return 0.85; // High-risk corridor
+        }
+        if (norm.contains("US") || norm.contains("USA") || norm.contains("CA") || norm.contains("UK") ||
+                norm.contains("DE") || norm.contains("FR") || norm.contains("SG") || norm.contains("JP") ||
+                norm.contains("AU") || norm.contains("IN") || norm.contains("CH")) {
+            return knownLocationsCsv != null && !knownLocationsCsv.isBlank() ? 0.25 : 0.08;
+        }
+        return 0.38;
     }
 
     /**

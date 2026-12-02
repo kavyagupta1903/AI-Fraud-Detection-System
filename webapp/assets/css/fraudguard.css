@@ -1,0 +1,838 @@
+/* ==========================================================================
+   FRAUDGUARD AI — Enterprise Fintech Design System
+   Inspired by Payzoll editorial precision + enterprise security telemetry
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Ancizar+Serif:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+    /* Core Brand & Deep Navy Surfaces */
+    --fg-navy-950: #060b16;
+    --fg-navy-900: #0b1324;
+    --fg-navy-850: #111b31;
+    --fg-navy-800: #16233d;
+    --fg-navy-700: #1f2f4d;
+
+    /* Clean Operational Workspace Surfaces */
+    --fg-bg-page: #f5f7fb;
+    --fg-bg-subtle: #edf1f7;
+    --fg-surface: #ffffff;
+    --fg-surface-muted: #f8fafc;
+    --fg-border: #e2e8f0;
+    --fg-border-strong: #cbd5e1;
+
+    /* Ink & Text Hierarchy */
+    --fg-ink: #0f172a;
+    --fg-body: #334155;
+    --fg-muted: #64748b;
+    --fg-faint: #94a3b8;
+
+    /* Primary & Accent Palette */
+    --fg-primary: #2563eb;
+    --fg-primary-hover: #1d4ed8;
+    --fg-primary-soft: #eff6ff;
+    --fg-cyan: #0891b2;
+    --fg-cyan-soft: #ecfeff;
+    --fg-violet: #6366f1;
+    --fg-violet-soft: #eef2ff;
+
+    /* Semantic Status Colors */
+    --fg-approved: #059669;
+    --fg-approved-bg: #ecfdf5;
+    --fg-approved-border: #a7f3d0;
+
+    --fg-review: #d97706;
+    --fg-review-bg: #fffbeb;
+    --fg-review-border: #fde68a;
+
+    --fg-blocked: #dc2626;
+    --fg-blocked-bg: #fef2f2;
+    --fg-blocked-border: #fecaca;
+
+    /* Typography */
+    --fg-font-serif: 'Ancizar Serif', Georgia, 'Times New Roman', serif;
+    --fg-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --fg-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Geometry & Elevation */
+    --fg-radius-sm: 6px;
+    --fg-radius-md: 10px;
+    --fg-radius-lg: 14px;
+    --fg-radius-xl: 18px;
+    --fg-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --fg-shadow-sm: 0 2px 6px -1px rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+    --fg-shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
+    --fg-shadow-navy: 0 24px 48px -12px rgba(6, 11, 22, 0.45);
+
+    /* Layout Dimensions */
+    --fg-sidebar-w: 264px;
+    --fg-sidebar-collapsed-w: 76px;
+    --fg-topbar-h: 66px;
+    --fg-transition: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Base Reset & Typography */
+html {
+    scroll-behavior: smooth;
+}
+
+body.fg-app {
+    font-family: var(--fg-font-sans);
+    background-color: var(--fg-bg-page);
+    color: var(--fg-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+}
+
+.fg-serif {
+    font-family: var(--fg-font-serif);
+    letter-spacing: -0.02em;
+}
+
+.fg-mono {
+    font-family: var(--fg-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.fg-overline {
+    font-family: var(--fg-font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+/* Subtle Non-Blocking Entrance Animation (keeps content immediately visible) */
+@keyframes fgFadeUp {
+    from {
+        transform: translateY(4px);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+
+.fg-fade-in {
+    animation: fgFadeUp 0.22s var(--fg-transition) both;
+}
+
+/* ==========================================================================
+   Brand Mark & Status Pulse
+   ========================================================================== */
+.fg-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.fg-brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--fg-radius-md);
+    background: linear-gradient(135deg, var(--fg-primary) 0%, var(--fg-violet) 100%);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+    flex-shrink: 0;
+}
+
+.fg-brand-text {
+    font-size: 1rem;
+    line-height: 1.1;
+}
+
+.fg-brand-sub {
+    display: block;
+    font-size: 0.65rem;
+    font-family: var(--fg-font-mono);
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    opacity: 0.72;
+}
+
+.fg-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.32rem 0.72rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: rgba(16, 185, 129, 0.1);
+    color: var(--fg-approved);
+    border: 1px solid rgba(16, 185, 129, 0.24);
+}
+
+.fg-live-pill.dark {
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    border-color: rgba(52, 211, 153, 0.28);
+}
+
+.fg-pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: currentColor;
+    position: relative;
+}
+
+.fg-pulse-dot::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+    opacity: 0.55;
+    animation: fgPulse 2s ease-out infinite;
+}
+
+@keyframes fgPulse {
+    0% { transform: scale(0.9); opacity: 0.75; }
+    100% { transform: scale(1.9); opacity: 0; }
+}
+
+/* ==========================================================================
+   Buttons (Refined Editorial Fintech Controls)
+   ========================================================================== */
+.fg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    font-family: var(--fg-font-sans);
+    font-weight: 600;
+    font-size: 0.875rem;
+    border-radius: var(--fg-radius-md);
+    padding: 0.58rem 1.05rem;
+    transition: all var(--fg-transition);
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.fg-btn-sm {
+    font-size: 0.8rem;
+    padding: 0.4rem 0.78rem;
+    border-radius: var(--fg-radius-sm);
+}
+
+.fg-btn-primary {
+    background: var(--fg-primary);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+}
+
+.fg-btn-primary:hover {
+    background: var(--fg-primary-hover);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
+}
+
+.fg-btn-navy {
+    background: var(--fg-navy-900);
+    color: #ffffff;
+}
+
+.fg-btn-navy:hover {
+    background: var(--fg-navy-800);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.fg-btn-soft {
+    background: var(--fg-bg-subtle);
+    color: var(--fg-ink);
+    border-color: var(--fg-border);
+}
+
+.fg-btn-soft:hover {
+    background: #e2e8f0;
+    color: var(--fg-ink);
+}
+
+.fg-btn-outline {
+    background: #ffffff;
+    color: var(--fg-body);
+    border-color: var(--fg-border-strong);
+}
+
+.fg-btn-outline:hover {
+    background: var(--fg-surface-muted);
+    border-color: var(--fg-ink);
+    color: var(--fg-ink);
+}
+
+/* ==========================================================================
+   Surfaces, Cards & KPI Tiles
+   ========================================================================== */
+.fg-card {
+    background: var(--fg-surface);
+    border: 1px solid var(--fg-border);
+    border-radius: var(--fg-radius-lg);
+    box-shadow: var(--fg-shadow-xs);
+    transition: box-shadow var(--fg-transition), border-color var(--fg-transition);
+}
+
+.fg-card:hover {
+    box-shadow: var(--fg-shadow-sm);
+}
+
+.fg-card-header {
+    padding: 1.05rem 1.35rem;
+    border-bottom: 1px solid var(--fg-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.fg-card-body {
+    padding: 1.35rem;
+}
+
+.fg-navy-panel {
+    background: linear-gradient(145deg, var(--fg-navy-900) 0%, var(--fg-navy-850) 55%, var(--fg-navy-800) 100%);
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: var(--fg-radius-lg);
+    box-shadow: var(--fg-shadow-md);
+    position: relative;
+    overflow: hidden;
+}
+
+.fg-navy-panel::before {
+    content: "";
+    position: absolute;
+    top: -40%;
+    right: -15%;
+    width: 280px;
+    height: 280px;
+    background: radial-gradient(circle, rgba(37, 99, 235, 0.22) 0%, rgba(6, 182, 212, 0.08) 45%, transparent 70%);
+    pointer-events: none;
+}
+
+.fg-kpi-card {
+    background: var(--fg-surface);
+    border: 1px solid var(--fg-border);
+    border-radius: var(--fg-radius-lg);
+    padding: 1.15rem 1.25rem;
+    box-shadow: var(--fg-shadow-xs);
+    height: 100%;
+    transition: transform var(--fg-transition), box-shadow var(--fg-transition), border-color var(--fg-transition);
+}
+
+.fg-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--fg-shadow-sm);
+    border-color: var(--fg-border-strong);
+}
+
+.fg-kpi-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--fg-radius-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.fg-kpi-value {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: var(--fg-ink);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+}
+
+.fg-kpi-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--fg-muted);
+    line-height: 1.25;
+}
+
+.fg-kpi-meta {
+    font-size: 0.75rem;
+    color: var(--fg-muted);
+    margin-top: 0.45rem;
+}
+
+/* ==========================================================================
+   Status Badges & Risk Pills
+   ========================================================================== */
+.fg-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.26rem 0.62rem;
+    border-radius: var(--fg-radius-sm);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.fg-badge-approved {
+    background: var(--fg-approved-bg);
+    color: var(--fg-approved);
+    border-color: var(--fg-approved-border);
+}
+
+.fg-badge-review {
+    background: var(--fg-review-bg);
+    color: var(--fg-review);
+    border-color: var(--fg-review-border);
+}
+
+.fg-badge-blocked {
+    background: var(--fg-blocked-bg);
+    color: var(--fg-blocked);
+    border-color: var(--fg-blocked-border);
+}
+
+.fg-badge-info {
+    background: var(--fg-primary-soft);
+    color: var(--fg-primary);
+    border-color: #bfdbfe;
+}
+
+.fg-badge-cyan {
+    background: var(--fg-cyan-soft);
+    color: var(--fg-cyan);
+    border-color: #a5f3fc;
+}
+
+.fg-badge-violet {
+    background: var(--fg-violet-soft);
+    color: var(--fg-violet);
+    border-color: #c7d2fe;
+}
+
+.fg-risk-score {
+    font-family: var(--fg-font-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: var(--fg-radius-sm);
+    display: inline-block;
+}
+
+/* ==========================================================================
+   Top Navigation Bar (Member & Shared Pages)
+   ========================================================================== */
+.fg-topnav {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--fg-border);
+    min-height: var(--fg-topbar-h);
+    height: auto;
+    overflow: visible;
+    z-index: 1030;
+}
+
+.fg-topnav .nav-link {
+    color: var(--fg-body);
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 0.48rem 0.82rem;
+    border-radius: var(--fg-radius-sm);
+    transition: background-color var(--fg-transition), color var(--fg-transition);
+}
+
+.fg-topnav .nav-link:hover,
+.fg-topnav .nav-link.active {
+    background: var(--fg-bg-subtle);
+    color: var(--fg-ink);
+}
+
+/* ==========================================================================
+   Admin Persistent Sidebar Shell
+   ========================================================================== */
+.fg-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+.fg-sidebar {
+    width: var(--fg-sidebar-w);
+    background: linear-gradient(180deg, var(--fg-navy-950) 0%, var(--fg-navy-900) 100%);
+    color: #cbd5e1;
+    border-right: 1px solid rgba(148, 163, 184, 0.14);
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1040;
+    transition: width var(--fg-transition), transform var(--fg-transition);
+}
+
+.fg-sidebar-header {
+    height: var(--fg-topbar-h);
+    padding: 0 1.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.fg-sidebar-nav {
+    flex: 1;
+    padding: 1rem 0.75rem;
+    overflow-y: auto;
+}
+
+.fg-sidebar-label {
+    font-family: var(--fg-font-mono);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #64748b;
+    padding: 0.65rem 0.75rem 0.35rem;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.fg-sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.62rem 0.85rem;
+    border-radius: var(--fg-radius-md);
+    color: #94a3b8;
+    font-size: 0.86rem;
+    font-weight: 500;
+    text-decoration: none;
+    margin-bottom: 0.2rem;
+    transition: all var(--fg-transition);
+    white-space: nowrap;
+}
+
+.fg-sidebar-link i {
+    font-size: 1.05rem;
+    width: 20px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.fg-sidebar-link:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #f8fafc;
+}
+
+.fg-sidebar-link.active {
+    background: linear-gradient(90deg, rgba(37, 99, 235, 0.24) 0%, rgba(99, 102, 241, 0.12) 100%);
+    color: #ffffff;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.fg-sidebar-footer {
+    padding: 0.85rem 0.75rem;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.fg-main-wrap {
+    flex: 1;
+    margin-left: var(--fg-sidebar-w);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    transition: margin-left var(--fg-transition);
+}
+
+.fg-topbar {
+    height: var(--fg-topbar-h);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--fg-border);
+    padding: 0 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+}
+
+/* Desktop Collapsed Sidebar State */
+body.fg-sidebar-collapsed .fg-sidebar {
+    width: var(--fg-sidebar-collapsed-w);
+}
+
+body.fg-sidebar-collapsed .fg-main-wrap {
+    margin-left: var(--fg-sidebar-collapsed-w);
+}
+
+body.fg-sidebar-collapsed .fg-sidebar .fg-nav-text,
+body.fg-sidebar-collapsed .fg-sidebar .fg-sidebar-label,
+body.fg-sidebar-collapsed .fg-sidebar .fg-brand-text-wrap,
+body.fg-sidebar-collapsed .fg-sidebar .fg-nav-badge {
+    display: none;
+}
+
+body.fg-sidebar-collapsed .fg-sidebar-link {
+    justify-content: center;
+    padding: 0.68rem;
+}
+
+/* Mobile Sidebar Drawer Backdrop */
+.fg-sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 11, 22, 0.55);
+    backdrop-filter: blur(2px);
+    z-index: 1035;
+}
+
+@media (max-width: 991.98px) {
+    .fg-sidebar {
+        transform: translateX(-100%);
+        width: var(--fg-sidebar-w) !important;
+    }
+    .fg-main-wrap {
+        margin-left: 0 !important;
+    }
+    body.fg-sidebar-open .fg-sidebar {
+        transform: translateX(0);
+    }
+    body.fg-sidebar-open .fg-sidebar-backdrop {
+        display: block;
+    }
+    .fg-topbar {
+        padding: 0 1rem;
+    }
+}
+
+/* ==========================================================================
+   Enterprise Data Tables
+   ========================================================================== */
+.fg-table {
+    margin-bottom: 0;
+    vertical-align: middle;
+}
+
+.fg-table thead th {
+    background: var(--fg-surface-muted);
+    color: var(--fg-muted);
+    font-family: var(--fg-font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.78rem 0.7rem;
+    border-bottom: 1px solid var(--fg-border);
+    white-space: nowrap;
+}
+
+.fg-table tbody td {
+    padding: 0.78rem 0.7rem;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 0.84rem;
+    color: var(--fg-body);
+}
+
+.fg-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.fg-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.fg-table-compact thead th {
+    padding: 0.62rem 0.42rem;
+    font-size: 0.65rem;
+    letter-spacing: 0.04em;
+}
+
+.fg-table-compact tbody td {
+    padding: 0.62rem 0.42rem;
+    font-size: 0.79rem;
+}
+
+/* ==========================================================================
+   Forms & Inputs
+   ========================================================================== */
+.fg-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--fg-body);
+    margin-bottom: 0.38rem;
+}
+
+.fg-input,
+.fg-select {
+    background-color: #ffffff;
+    border: 1px solid var(--fg-border-strong);
+    color: var(--fg-ink);
+    border-radius: var(--fg-radius-md);
+    font-size: 0.88rem;
+    padding: 0.56rem 0.85rem;
+    transition: border-color var(--fg-transition), box-shadow var(--fg-transition);
+}
+
+.fg-select,
+.form-select.fg-select {
+    padding-right: 2.25rem !important;
+    background-repeat: no-repeat !important;
+    background-position: right 0.75rem center !important;
+    line-height: 1.4;
+    white-space: nowrap;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+}
+
+select.form-select::picker-icon {
+    display: none !important;
+}
+
+.form-select-sm.fg-select {
+    padding: 0.35rem 2.1rem 0.35rem 0.75rem !important;
+    font-size: 0.82rem;
+}
+
+.fg-input:focus,
+.fg-select:focus {
+    border-color: var(--fg-primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    outline: none;
+}
+
+/* ==========================================================================
+   Login Experience (Split Editorial Navy Canvas)
+   ========================================================================== */
+.fg-login-body {
+    min-height: 100vh;
+    background:
+        radial-gradient(ellipse 80% 60% at 15% 15%, rgba(37, 99, 235, 0.22), transparent 60%),
+        radial-gradient(ellipse 60% 50% at 85% 85%, rgba(99, 102, 241, 0.18), transparent 60%),
+        linear-gradient(155deg, #050a14 0%, #0b1324 52%, #111c33 100%);
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+}
+
+.fg-login-grid-overlay {
+    position: fixed;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+    background-size: 44px 44px;
+    pointer-events: none;
+}
+
+.fg-login-card {
+    background: #ffffff;
+    color: var(--fg-ink);
+    border-radius: var(--fg-radius-xl);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: var(--fg-shadow-navy);
+    padding: 2.25rem;
+}
+
+.fg-hero-stat {
+    border-left: 2px solid rgba(59, 130, 246, 0.45);
+    padding-left: 0.9rem;
+}
+
+/* ==========================================================================
+   Simulation Gauge, Alert Cards & Toast Container
+   ========================================================================== */
+.fg-gauge-track {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--fg-bg-subtle);
+    overflow: hidden;
+}
+
+.fg-gauge-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+}
+
+.fg-alert-card {
+    background: var(--fg-surface);
+    border: 1px solid var(--fg-border);
+    border-left-width: 4px;
+    border-radius: var(--fg-radius-md);
+    padding: 1.15rem 1.25rem;
+    transition: transform var(--fg-transition), box-shadow var(--fg-transition);
+}
+
+.fg-alert-card:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--fg-shadow-sm);
+}
+
+.fg-alert-critical { border-left-color: var(--fg-blocked); }
+.fg-alert-high { border-left-color: #ea580c; }
+.fg-alert-medium { border-left-color: var(--fg-review); }
+.fg-alert-low { border-left-color: var(--fg-primary); }
+
+.fg-toast-stack {
+    position: fixed;
+    bottom: 1.25rem;
+    right: 1.25rem;
+    z-index: 1090;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-width: 360px;
+}
+
+/* Payment Rail Segmented Switcher */
+.fg-rail-tabs {
+    background: var(--fg-bg-subtle);
+    padding: 0.3rem;
+    border-radius: var(--fg-radius-md);
+    display: flex;
+    gap: 0.3rem;
+}
+
+.fg-rail-tabs .nav-link {
+    border-radius: var(--fg-radius-sm);
+    color: var(--fg-muted);
+    font-weight: 600;
+    font-size: 0.875rem;
+    padding: 0.65rem 1rem;
+    transition: all var(--fg-transition);
+}
+
+.fg-rail-tabs .nav-link.active {
+    background: #ffffff;
+    color: var(--fg-ink);
+    box-shadow: var(--fg-shadow-xs);
+}
+
+/* Skeleton Loader Shimmer */
+.fg-skeleton {
+    background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: fgShimmer 1.3s infinite;
+    border-radius: 6px;
+}
+
+@keyframes fgShimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}

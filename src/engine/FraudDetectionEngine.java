@@ -48,15 +48,24 @@ public interface FraudDetectionEngine {
         private final Map<String, Double> riskBreakdown;
         private final List<String> triggeredRules;
         private final String explanation;
+        private final List<model.TransactionRiskFactor> riskFactors;
 
         public FraudEvaluationResult(double riskScore, Transaction.Status status,
                                      Map<String, Double> riskBreakdown,
                                      List<String> triggeredRules, String explanation) {
+            this(riskScore, status, riskBreakdown, triggeredRules, explanation, Collections.emptyList());
+        }
+
+        public FraudEvaluationResult(double riskScore, Transaction.Status status,
+                                     Map<String, Double> riskBreakdown,
+                                     List<String> triggeredRules, String explanation,
+                                     List<model.TransactionRiskFactor> riskFactors) {
             this.riskScore = Math.max(0.0, Math.min(1.0, riskScore)); // Clamp between 0.0 and 1.0
             this.status = status;
             this.riskBreakdown = riskBreakdown != null ? Collections.unmodifiableMap(riskBreakdown) : Collections.emptyMap();
             this.triggeredRules = triggeredRules != null ? Collections.unmodifiableList(triggeredRules) : Collections.emptyList();
             this.explanation = explanation;
+            this.riskFactors = riskFactors != null ? Collections.unmodifiableList(riskFactors) : Collections.emptyList();
         }
 
         public double getRiskScore() {
@@ -77,6 +86,10 @@ public interface FraudDetectionEngine {
 
         public String getExplanation() {
             return explanation;
+        }
+
+        public List<model.TransactionRiskFactor> getRiskFactors() {
+            return riskFactors;
         }
 
         @Override

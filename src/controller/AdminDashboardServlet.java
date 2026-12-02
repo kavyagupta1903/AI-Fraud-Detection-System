@@ -61,6 +61,10 @@ public class AdminDashboardServlet extends HttpServlet {
             resp.sendRedirect(req.getContextPath() + "/login");
             return;
         }
+        if (!util.SecurityUtil.validateRequestCsrf(req)) {
+            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid or missing CSRF security token.");
+            return;
+        }
 
         String adminUser = (String) session.getAttribute("username");
         String action = req.getParameter("action");
@@ -69,8 +73,21 @@ public class AdminDashboardServlet extends HttpServlet {
             if ("update_thresholds".equals(action)) {
                 double flag = Double.parseDouble(req.getParameter("flagThreshold"));
                 double block = Double.parseDouble(req.getParameter("blockThreshold"));
-                adminService.updateRiskThresholds(flag, block, adminUser);
+                String monStr = req.getParameter("monitorThreshold");
+                if (monStr != null && !monStr.isBlank()) {
+                    double mon = Double.parseDouble(monStr);
+                    adminService.updateAllThresholds(mon, flag, block, adminUser);
+                } else {
+                    adminService.updateRiskThresholds(flag, block, adminUser);
+                }
                 session.setAttribute("flashSuccess", "Risk thresholds updated successfully.");
+
+            } else if ("update_velocity".equals(action)) {
+                int v1m = Integer.parseInt(req.getParameter("velocity1mMax"));
+                int v5m = Integer.parseInt(req.getParameter("velocity5mMax"));
+                int v1h = Integer.parseInt(req.getParameter("velocity1hMax"));
+                adminService.updateVelocityThresholds(v1m, v5m, v1h, adminUser);
+                session.setAttribute("flashSuccess", "Velocity window limits updated successfully.");
 
             } else if ("update_weights".equals(action)) {
                 double wAmount = Double.parseDouble(req.getParameter("weightAmount"));
